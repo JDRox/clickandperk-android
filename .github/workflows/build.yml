@@ -46,7 +46,7 @@ jobs:
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab | tee -a build.log | grep -q "jar verified"
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee -a build.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: clickandperk-${{ github.run_number }}
           path: |
