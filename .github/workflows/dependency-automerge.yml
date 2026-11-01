@@ -1,0 +1,24 @@
+name: Auto-merge safe dependency updates
+on: pull_request
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+jobs:
+  verify-and-merge:
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - name: Lint and build with the update
+        run: gradle --no-daemon lintRelease assembleRelease
+      - name: Merge and release
+        env: { GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.html_url }}" }
+        run: |
+          gh pr merge "$PR" --squash --delete-branch
+          gh workflow run build.yml --ref main

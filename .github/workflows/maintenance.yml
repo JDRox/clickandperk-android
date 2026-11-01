@@ -1,0 +1,51 @@
+name: Keep up with Android
+# Monthly: move to the newest stable Android API level available, prove it builds and passes lint,
+# then release automatically. If anything fails nothing is changed and an issue is opened.
+on:
+  schedule:
+    - cron: "41 4 2 * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+  issues: write
+jobs:
+  sdk-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - name: Find newest stable Android platform
+        id: sdk
+        run: |
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          LATEST=$("$SDKM" --list 2>/dev/null | grep -oP '^\s*platforms;android-\K[0-9]+(?=\s)' | sort -n | tail -1)
+          CURRENT=$(grep -oP '^appTargetSdk=\K[0-9]+' gradle.properties)
+          echo "latest=$LATEST current=$CURRENT"
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"; echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
+          if [ -n "$LATEST" ] && [ "$LATEST" -gt "$CURRENT" ]; then yes | "$SDKM" "platforms;android-$LATEST" >/dev/null; echo "upgrade=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Upgrade and prove it builds
+        if: steps.sdk.outputs.upgrade == 'yes'
+        run: |
+          set -o pipefail
+          sed -i "s/^appCompileSdk=.*/appCompileSdk=${{ steps.sdk.outputs.latest }}/; s/^appTargetSdk=.*/appTargetSdk=${{ steps.sdk.outputs.latest }}/" gradle.properties
+          gradle --no-daemon lintRelease assembleRelease 2>&1 | tee build.log
+      - name: Commit and release
+        if: steps.sdk.outputs.upgrade == 'yes'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git config user.name "clickandperk-bot"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Target Android API ${{ steps.sdk.outputs.latest }} (automatic)"
+          git push
+          gh workflow run build.yml --ref main
+      - name: Report failure (with AI diagnosis)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/report_failure.py "Automatic Android upgrade failed (app left unchanged)"

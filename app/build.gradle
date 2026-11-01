@@ -1,0 +1,51 @@
+plugins { id 'com.android.application' }
+
+def env = System.getenv()
+def runNumber = (env['GITHUB_RUN_NUMBER'] ?: '1') as int
+
+android {
+    namespace 'com.clickandperk.app'
+    compileSdk project.appCompileSdk as int
+
+    defaultConfig {
+        applicationId 'com.clickandperk.app'
+        minSdk project.appMinSdk as int
+        targetSdk project.appTargetSdk as int
+        // Every CI build gets a higher version code automatically
+        versionCode 100 + runNumber
+        versionName "${project.appVersionName}.${runNumber}"
+    }
+
+    signingConfigs {
+        release {
+            if (env['KEYSTORE_FILE']) {
+                storeFile file(env['KEYSTORE_FILE'])
+                storePassword env['KEYSTORE_PASSWORD']
+                keyAlias env['KEY_ALIAS']
+                keyPassword env['KEY_PASSWORD']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (env['KEYSTORE_FILE']) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        abortOnError true
+        checkReleaseBuilds true
+        disable 'OldTargetApi', 'GradleDependency', 'NewerVersionAvailable', 'AndroidGradlePluginVersion'
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
